@@ -8,8 +8,25 @@ export default function Login() {
     const [role, setRole] = useState("patient");
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
-    const [error, setError] = useState("");
-    const [loading, setLoading] = useState(false);
+    const [backendStatus, setBackendStatus] = useState({ checking: true, online: false, db: "unknown", url: "" });
+
+    React.useEffect(() => {
+        const checkBackendHealth = async () => {
+            const currentUrl = api.defaults.baseURL || "http://localhost:5000/api";
+            try {
+                const res = await api.get("/health", { timeout: 4000 });
+                if (res.data && res.data.status === "ok") {
+                    setBackendStatus({ checking: false, online: true, db: res.data.database, url: currentUrl });
+                } else {
+                    setBackendStatus({ checking: false, online: true, db: "connected", url: currentUrl });
+                }
+            } catch {
+                setBackendStatus({ checking: false, online: false, db: "disconnected", url: currentUrl });
+            }
+        };
+
+        checkBackendHealth();
+    }, []);
 
     const handleLogin = async (e) => {
         e.preventDefault();
@@ -34,7 +51,13 @@ export default function Login() {
                 navigate("/patient");
             }
         } catch (err) {
-            setError(err.response?.data?.message || "Invalid credentials. Please verify your email and password.");
+            if (!err.response) {
+                setError(`🔌 Cannot reach Backend API at ${api.defaults.baseURL || "http://localhost:5000/api"}. Make sure your backend server is running and VITE_API_URL is set.`);
+            } else if (err.response.status === 403) {
+                setError(err.response.data?.message || `Access denied: role mismatch. Please select the correct role tab above.`);
+            } else {
+                setError(err.response.data?.message || "Invalid email or password. Please verify credentials.");
+            }
         } finally {
             setLoading(false);
         }
@@ -59,6 +82,12 @@ export default function Login() {
                     <p style={{ fontSize: "0.875rem", color: "var(--slate-500)", marginTop: "0.25rem" }}>
                         Healthcare Appointment & Follow-up Platform
                     </p>
+
+                    {/* Backend API Status Indicator */}
+                    <div style={{ marginTop: "0.75rem", display: "inline-flex", alignItems: "center", gap: "0.4rem", padding: "0.25rem 0.65rem", borderRadius: "999px", fontSize: "0.72rem", fontWeight: "600", backgroundColor: backendStatus.checking ? "var(--slate-100)" : backendStatus.online ? "#ecfdf5" : "#fef2f2", color: backendStatus.checking ? "var(--slate-600)" : backendStatus.online ? "#047857" : "#b91c1c", border: `1px solid ${backendStatus.checking ? "var(--slate-200)" : backendStatus.online ? "#a7f3d0" : "#fecaca"}` }}>
+                        <span style={{ width: "7px", height: "7px", borderRadius: "50%", backgroundColor: backendStatus.checking ? "#94a3b8" : backendStatus.online ? "#10b981" : "#ef4444", display: "inline-block" }}></span>
+                        {backendStatus.checking ? "Checking API..." : backendStatus.online ? `API Online (${backendStatus.db === "connected" ? "DB Connected" : "Connecting DB"})` : "API Offline (Check URL)"}
+                    </div>
                 </div>
 
                 {/* Role Tabs */}
